@@ -1,1 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Highway Cargo King 3D</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #0b1020; font-family: system-ui, -apple-system, sans-serif; color: #fff;
+      touch-action: none;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
 
+    /* Top HUD */
+    #hud {
+      position: fixed; top: 10px; left: 10px; right: 10px;
+      display: none; flex-direction: column; gap: 8px;
+      pointer-events: none; z-index: 15;
+    }
+    .hud-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap;
+    }
+    .pill {
+      background: rgba(12, 18, 34, 0.84); border: 1px solid rgba(255, 255, 255, 0.18);
+      backdrop-filter: blur(8px); padding: 6px 10px; border-radius: 12px;
+      font-weight: 700; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+    }
+    .pill span { color: #38bdf8; }
+    .fuel-wrap {
+      display: flex; align-items: center; gap: 6px;
+      background: rgba(12, 18, 34, 0.84); border: 1px solid rgba(255,255,255,0.18);
+      padding: 6px 10px; border-radius: 12px; font-size: 12px; font-weight: 700;
+    }
+    .fuel-bar-bg {
+      width: 78px; height: 10px; background: rgba(255,255,255,0.15);
+      border-radius: 999px; overflow: hidden;
+    }
+    .fuel-bar-fill {
+      height: 100%; width: 100%; background: #22c55e; transition: width 0.15s linear, background 0.2s;
+    }
+
+    /* Quick Top-Right Controls */
+    .top-actions {
+      position: fixed; top: 58px; right: 10px;
+      display: none; flex-direction: column; gap: 7px; z-index: 18;
+    }
+    .mini-btn {
+      pointer-events: auto; background: rgba(15, 23, 42, 0.88);
+      color: #fff; border: 1px solid rgba(255,255,255,0.24);
+      border-radius: 10px; padding: 7px 10px; font-size: 11px; font-weight: 800;
+      cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+    }
+    .mini-btn:active { transform: scale(0.96); }
+
+    /* Bottom Driving Controls */
+    #driveControls {
+      position: fixed; bottom: 14px; left: 14px; right: 14px;
+      display: none; justify-content: space-between; align-items: flex-end;
+      pointer-events: none; z-index: 16;
+    }
+    .steer-group, .pedal-group { display: flex; gap: 10px; pointer-events: auto; }
+    .ctrl-btn {
+      width: 64px; height: 64px; border-radius: 18px;
+      background: rgba(15, 23, 42, 0.82); border: 2px solid rgba(56, 189, 248, 0.55);
+      color: #fff; font-size: 22px; font-weight: 900;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.45); cursor: pointer;
+    }
+    .ctrl-btn.gas {
+      width: 66px; height: 78px; border-color: rgba(34, 197, 94, 0.7);
+      background: rgba(20, 83, 45, 0.72); font-size: 13px;
+    }
+    .ctrl-btn.brake {
+      width: 58px; height: 64px; border-color: rgba(239, 68, 68, 0.7);
+      background: rgba(127, 29, 29, 0.72); font-size: 12px;
+    }
+    .ctrl-btn:active { transform: scale(0.94); filter: brightness(1.2); }
+
+    /* Overlays */
+    .overlay {
+      position: fixed; inset: 0; background: rgba(6, 10, 22, 0.9);
+      backdrop-filter: blur(8px); display: flex; flex-direction: column;
+      align-items: center; justify-content: center; padding: 18px;
+      text-align: center; z-index: 30; overflow-y: auto;
+    }
+    .hidden { display: none !important; }
+    .card {
+      width: 100%; max-width: 420px;
+      background: linear-gradient(165deg, rgba(24, 34, 62, 0.97), rgba(11, 16, 32, 0.99));
+      border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 22px;
+      padding: 20px 18px; box-shadow: 0 20px 50px rgba(0,0,0,0.7);
+    }
+    h1 {
+      font-size: 25px; margin-bottom: 6px;
+      background: linear-gradient(90deg, #38bdf8, #facc15);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    p.sub { color: #cbd5e1; font-size: 13px; line-height: 1.42; margin-bottom: 14px; }
+
+    .btn-row { display: flex; gap: 10px; margin-top: 10px; }
+    .btn {
+      flex: 1; padding: 13px 14px; border: none; border-radius: 13px;
+      font-size: 14px; font-weight: 800; cursor: pointer;
+      background: linear-gradient(90deg, #38bdf8, #0284c7); color: #04101c;
+    }
+    .btn.sec {
+      background: rgba(255,255,255,0.12); color: #fff; border: 1px solid rgba(255,255,255,0.22);
+    }
+    .btn.gold {
+      background: linear-gradient(90deg, #facc15, #eab308); color: #141102;
+    }
+    .btn:active { transform: scale(0.97); }
+
+    /* Garage UI */
+    .garage-section { text-align: left; margin-bottom: 14px; }
+    .garage-title { font-size: 12px; font-weight: 800; color: #94a3b8; margin-bottom: 7px; text-transform: uppercase; }
+    .truck-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .truck-item {
+      background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 12px; padding: 10px; font-size: 12px; cursor: pointer;
+    }
+    .truck-item.selected { border-color: #38bdf8; box-shadow: 0 0 0 1px #38bdf8; }
+    .color-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .color-dot {
+      width: 28px; height: 28px; border-radius: 999px; border: 2px solid #fff; cursor: pointer;
+    }
+    .upgrade-row { display: flex; gap: 7px; }
+    .upg-btn {
+      flex: 1; background: rgba(255,255,255,0.09); border: 1px solid rgba(255,255,255,0.18);
+      color: #fff; border-radius: 10px; padding: 8px 6px; font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+
+    /* Ad Modal */
+    #adModal {
+      position: fixed; inset: 0; background: rgba(3, 6, 15, 0.95);
+      z-index: 60; display: none; flex-direction: column;
+      align-items: center; justify-content: center; padding: 20px;
+    }
+    #adModal.active { display: flex; }
+    .ad-box {
+      width: 100%; max-width: 370px; background: #111827;
+      border: 1px solid rgba(250, 204, 21, 0.55); border-radius: 18px;
+      padding: 20px; text-align: center;
+    }
+    .ad-top {
+      display: flex; justify-content: space-between; font-size: 12px;
+      font-weight: 800; color: #facc15; margin-bottom: 12px;
+    }
+    .ad-creative {
+      background: linear-gradient(135deg, #1e293b, #312e81);
+      border-radius: 12px; padding: 24px 14px; margin-bottom: 14px;
+      border: 1px dashed rgba(255,255,255,0.25);
+    }
+    .ad-creative h3 { font-size: 18px; margin-bottom: 6px; }
+    .ad-creative p { font-size: 12px; color: #cbd5e1; }
+    .ad-close-btn {
+      width: 100%; padding: 12px; border-radius: 12px; border: none;
+      font-weight: 800; font-size: 14px; background: #facc15; color: #111; cursor: pointer;
+    }
+    .ad-close-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div class="hud-row">
+      <div class="pill">LVL <span id="hudLvl">1</span> • <span id="hudCargoName">Electronics</span></div>
+      <div class="pill">COINS <span id="hudCoins">0</span></div>
+      <div class="pill">DIST <span id="hudDist">0</span>/<span id="hudTarget">600</span>m</div>
+    </div>
+    <div class="hud-row">
+      <div class="fuel-wrap">
+        <span>FUEL</span>
+        <div class="fuel-bar-bg"><div id="fuelBar" class="fuel-bar-fill"></div></div>
+      </div>
+      <div class="pill">KM/H <span id="hudSpeed">0</span></div>
+      <div class="pill">WEATHER <span id="hudWeather">DHOOP</span></div>
+    </div>
+  </div>
+
+  <div id="topActions" class="top-actions">
+    <button id="camBtn" class="mini-btn">CAM: OUTSIDE</button>
+    <button id="weatherBtn" class="mini-btn">WEATHER: DHOOP</button>
+    <button id="garageIngameBtn" class="mini-btn">GARAGE</button>
+  </div>
+
+  <div id="driveControls">
+    <div class="steer-group">
+      <button id="leftBtn" class="ctrl-btn">◀</button>
+      <button id="rightBtn" class="ctrl-btn">▶</button>
+    </div>
+    <div class="pedal-group">
+      <button id="brakeBtn" class="ctrl-btn brake">BRAKE</button>
+      <button id="gasBtn" class="ctrl-btn gas">GAS</button>
+    </div>
+  </div>
+
+  <!-- Start Screen -->
+  <div id="startScreen" class="overlay">
+    <div class="card">
+      <h1>HIGHWAY CARGO KING 3D</h1>
+      <p class="sub">Deliver cargo across levels, refuel at petrol pumps, switch Dhoop / Barish / Snow & Outside / Cabin views, and modify trucks in Garage!</p>
+      <div class="btn-row">
+        <button id="startBtn" class="btn gold">START MISSION</button>
+        <button id="openGarageStartBtn" class="btn sec">GARAGE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Garage Screen -->
+  <div id="garageScreen" class="overlay hidden">
+    <div class="card">
+      <h1>TRUCK GARAGE</h1>
+      <p class="sub">Coins: <b id="garageCoins" style="color:#facc15;">0</b></p>
+
+      <div class="garage-section">
+        <div class="garage-title">Select / Unlock Truck</div>
+        <div id="truckList" class="truck-list"></div>
+      </div>
+
+      <div class="garage-section">
+        <div class="garage-title">Body Paint Color</div>
+        <div id="colorRow" class="color-row"></div>
+      </div>
+
+      <div class="garage-section">
+        <div class="garage-title">Modify Parts (Cost: 50 Coins each)</div>
+        <div class="upgrade-row">
+          <button id="upgEngineBtn" class="upg-btn">Engine Lv.<span id="lvlEngine">1</span></button>
+          <button id="upgTankBtn" class="upg-btn">Tank Lv.<span id="lvlTank">1</span></button>
+          <button id="upgMagnetBtn" class="upg-btn">Magnet Lv.<span id="lvlMagnet">1</span></button>
+        </div>
+      </div>
+
+      <button id="closeGarageBtn" class="btn">DONE</button>
+    </div>
+  </div>
+
+  <!-- Game Over Screen -->
+  <div id="overScreen" class="overlay hidden">
+    <div class="card">
+      <h1 id="overTitle">MISSION FAILED!</h1>
+      <p id="overDesc" class="sub">Truck crashed or ran out of fuel.</p>
+      <div class="btn-row">
+        <button id="retryBtn" class="btn gold">RETRY LEVEL</button>
+        <button id="openGarageOverBtn" class="btn sec">GARAGE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ad Modal (1 on Start, 2 on Every Level Completion) -->
+  <div id="adModal">
+    <div class="ad-box">
+      <div class="ad-top">
+        <span id="adCounterText">SPONSORED AD (1/1)</span>
+        <span id="adTimerText">3s</span>
+      </div>
+      <div class="ad-creative">
+        <h3 id="adHeadline">SPONSORED AD</h3>
+        <p id="adBody">Ad placement ready for your Adsterra / Monetag / AdMob script.</p>
+      </div>
+      <button id="adContinueBtn" class="ad-close-btn" disabled>WAIT 3s...</button>
+    </div>
+  </div>
+
+  <canvas id="gameCanvas"></canvas>
+
+  <script>
+    // =========================================================================
+    // AD CONFIG: 1 ad at game start, 2 ads when a level is completed
+    // =========================================================================
+    const AD_CONFIG = {
+      startAdsCount: 1,
+      levelCompleteAdsCount: 2,
+      secondsPerAd: 3
+    };
+
+    const adModal = document.getElementById("adModal");
+    const adCounterText = document.getElementById("adCounterText");
+    const adTimerText = document.getElementById("adTimerText");
+    const adContinueBtn = document.getElementById("adContinueBtn");
+    const adHeadline = document.getElementById("adHeadline");
+    const adBody = document.getElementById("adBody");
+
+    function showSingleAd(index, total) {
+      return new Promise((resolve) => {
+        adModal.classList.add("active");
+        adCounterText.textContent = `SPONSORED AD (${index}/${total})`;
+        adHeadline.textContent = index === 1 ? "HIGHWAY SPONSOR AD" : "LEVEL CLEAR BONUS AD";
+        adBody.textContent = `Ad ${index} of ${total}. Connect your Adsterra / Monetag / AdMob code here.`;
+
+        let remaining = AD_CONFIG.secondsPerAd;
+        adContinueBtn.disabled = true;
+        adTimerText.textContent = `${remaining}s`;
+        adContinueBtn.textContent = `WAIT ${remaining}s...`;
+
+        const timer = setInterval(() => {
+          remaining -= 1;
+          if (remaining > 0) {
+            adTimerText.textContent = `${remaining}s`;
+            adContinueBtn.textContent = `WAIT ${remaining}s...`;
+          } else {
+            clearInterval(timer);
+            adTimerText.textContent = "READY";
+            adContinueBtn.disabled = false;
+            adContinueBtn.textContent = index < total ? "NEXT AD →" : "CONTINUE →";
+          }
+        }, 1000);
+
+        adContinueBtn.onclick = () => {
+          if (adContinueBtn.disabled) return;
+          adContinueBtn.onclick = null;
+          adModal.classList.remove("active");
+          resolve();
+        };
+      });
+    }
+
+    async function playAds(count) {
+      for (let i = 1; i <= count; i++) {
+        await showSingleAd(i, count);
+      }
+    }
+
+    // =========================================================================
+    // TRUCKS, MISSIONS, WEATHER & GARAGE STATE
+    // =========================================================================
+    const TRUCKS = [
+      { id: 0, name: "City Cargo", price: 0, topSpeed: 78, trailerType: "box" },
+      { id: 1, name: "Fuel Hauler", price: 120, topSpeed: 84, trailerType: "tanker" },
+      { id: 2, name: "Heavy Rig", price: 240, topSpeed: 90, trailerType: "heavy" },
+      { id: 3, name: "Turbo King", price: 400, topSpeed: 98, trailerType: "box" }
+    ];
+
+    const CARGO_MISSIONS = [
+      "Electronics Boxes",
+      "Petrol Tanker Load",
+      "Fragile Glass Crate",
+      "Heavy Steel Beams",
+      "Express Parcel"
+    ];
+
+    const WEATHERS = ["DHOOP", "BARISH", "SNOW"];
+    const COLORS = ["#38bdf8", "#ef4444", "#22c55e", "#f59e0b", "#a855f7", "#f8fafc"];
+
+    let coins = 150;
+    let ownedTrucks = [0];
+    let selectedTruckId = 0;
+    let truckColor = "#38bdf8";
+    let upgEngine = 1;
+    let upgTank = 1;
+    let upgMagnet = 1;
+
+    let level = 1;
+    let distance = 0;
+    let targetDist = 600;
+    let fuel = 100;
+    let weatherIndex = 0;
+    let cameraMode = "OUTSIDE";
+
+    const LANES = [-1.05, 0, 1.05];
+    let playerLane = 1;
+    let playerX = 0;
+    let speedKmh = 0;
+    let holdLeft = false, holdRight = false, holdGas = false, holdBrake = false;
+    let state = "MENU";
+    let previousStateBeforeGarage = "MENU";
+
+    let roadObjects = [];
+    let spawnCooldown = 0.6;
+    let roadScroll = 0;
+    let rainDrops = [];
+
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    let width = 0, height = 0;
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      rainDrops = Array.from({ length: 70 }, () => ({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        len: 10 + Math.random() * 14,
+        spd: 420 + Math.random() * 240
+      }));
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    function getMaxFuel() {
+      return 100 + (upgTank - 1) * 25;
+    }
+
+    function getTopSpeed() {
+      const base = TRUCKS[selectedTruckId].topSpeed + (upgEngine - 1) * 7;
+      return weatherIndex === 1 ? base * 0.9 : base;
+    }
+
+    function setupLevel(lvl) {
+      level = lvl;
+      distance = 0;
+      targetDist = 500 + (level - 1) * 200;
+      fuel = getMaxFuel();
+      speedKmh = 35;
+      playerLane = 1;
+      playerX = LANES[playerLane];
+      roadObjects = [];
+      spawnCooldown = 0.5;
+      weatherIndex = (level - 1) % WEATHERS.length;
+      syncWeatherUI();
+      updateHud();
+    }
+
+    function syncWeatherUI() {
+      const w = WEATHERS[weatherIndex];
+      document.getElementById("hudWeather").textContent = w;
+      document.getElementById("weatherBtn").textContent = `WEATHER: ${w}`;
+    }
+
+    function updateHud() {
+      document.getElementById("hudLvl").textContent = level;
+      document.getElementById("hudCargoName").textContent = CARGO_MISSIONS[(level - 1) % CARGO_MISSIONS.length];
+      document.getElementById("hudCoins").textContent = coins;
+      document.getElementById("hudDist").textContent = Math.floor(distance);
+      document.getElementById("hudTarget").textContent = targetDist;
+      document.getElementById("hudSpeed").textContent = Math.round(speedKmh);
+
+      const pct = Math.max(0, Math.min(100, (fuel / getMaxFuel()) * 100));
+      const bar = document.getElementById("fuelBar");
+      bar.style.width = `${pct}%`;
+      bar.style.background = pct > 35 ? "#22c55e" : pct > 15 ? "#f59e0b" : "#ef4444";
+    }
+
+    function project(wx, wy, wz) {
+      const horizonY = height * 0.28;
+      const groundY = height * 0.88;
+      const depthFactor = 9.5 / (9.5 + Math.max(0.5, wz));
+      const trackHalfW = Math.min(width * 0.44, 215) * depthFactor;
+      const sx = width * 0.5 + (wx / 1.65) * trackHalfW;
+      const sy = horizonY + (groundY - horizonY) * depthFactor - wy * 55 * depthFactor;
+      return { x: sx, y: sy, scale: depthFactor };
+    }
+
+    function spawnEntity() {
+      const lane = Math.floor(Math.random() * 3);
+      const roll = Math.random();
+      let type = "traffic";
+      if (fuel < getMaxFuel() * 0.45 && Math.random() < 0.45) {
+        type = "fuel";
+      } else if (roll < 0.45) {
+        type = "coin";
+      } else if (roll < 0.72) {
+        type = "traffic";
+      } else {
+        type = "fuel";
+      }
+      roadObjects.push({ type, lane, x: LANES[lane], z: 54, collected: false });
+    }
+
+    async function completeLevel() {
+      state = "AD_PAUSED";
+      holdLeft = holdRight = holdGas = holdBrake = false;
+      coins += 40 + level * 15;
+      await playAds(AD_CONFIG.levelCompleteAdsCount);
+      setupLevel(level + 1);
+      state = "PLAYING";
+    }
+
+    function failMission(reason) {
+      state = "GAMEOVER";
+      holdLeft = holdRight = holdGas = holdBrake = false;
+      document.getElementById("hud").style.display = "none";
+      document.getElementById("topActions").style.display = "none";
+      document.getElementById("driveControls").style.display = "none";
+      document.getElementById("overTitle").textContent = "MISSION FAILED!";
+      document.getElementById("overDesc").textContent = `${reason} • Distance: ${Math.floor(distance)}/${targetDist}m`;
+      document.getElementById("overScreen").classList.remove("hidden");
+    }
+
+    function drawEnvironment() {
+      const w = WEATHERS[weatherIndex];
+      const sky = ctx.createLinearGradient(0, 0, 0, height);
+      if (w === "DHOOP") {
+        sky.addColorStop(0, "#1d4ed8");
+        sky.addColorStop(0.55, "#7dd3fc");
+        sky.addColorStop(1, "#fef08a");
+      } else if (w === "BARISH") {
+        sky.addColorStop(0, "#0f172a");
+        sky.addColorStop(0.55, "#334155");
+        sky.addColorStop(1, "#475569");
+      } else {
+        sky.addColorStop(0, "#334155");
+        sky.addColorStop(0.55, "#cbd5e1");
+        sky.addColorStop(1, "#f1f5f9");
+      }
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.fillStyle = w === "SNOW" ? "#e2e8f0" : w === "BARISH" ? "#1e293b" : "#15803d";
+      ctx.fillRect(0, height * 0.28, width, height * 0.72);
+
+      const ln = project(-1.65, 0, 0.5);
+      const rn = project(1.65, 0, 0.5);
+      const lf = project(-1.65, 0, 56);
+      const rf = project(1.65, 0, 56);
+
+      ctx.beginPath();
+      ctx.moveTo(ln.x, ln.y);
+      ctx.lineTo(rn.x, rn.y);
+      ctx.lineTo(rf.x, rf.y);
+      ctx.lineTo(lf.x, lf.y);
+      ctx.closePath();
+      ctx.fillStyle = w === "BARISH" ? "#1e2433" : "#272c38";
+      ctx.fill();
+
+      ctx.strokeStyle = "#f8fafc";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(ln.x, ln.y); ctx.lineTo(lf.x, lf.y);
+      ctx.moveTo(rn.x, rn.y); ctx.lineTo(rf.x, rf.y);
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(255,255,255,0.35)";
+      ctx.lineW
